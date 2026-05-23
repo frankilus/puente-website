@@ -1,36 +1,152 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Puente Health & Concierge — Website
 
-## Getting Started
+Next.js 16 marketing website for Puente Health & Concierge.
 
-First, run the development server:
+## Quick start
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# → http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Deploy to Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install -g vercel
+vercel
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Or connect the repo in the Vercel dashboard — zero configuration needed.
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## What to customize first
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 1. Brand name, contact info, and prices
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Every brand string, color, price range, and stat lives in one file:
 
-## Deploy on Vercel
+```
+src/config/site.ts
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Change `BRAND.name`, `BRAND.email`, `BRAND.phone`, tier prices in `TIERS`, and procedure estimates in `PROCEDURES` here. Everything on the site picks up the change automatically.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### 2. Replace placeholder content
+
+- **Testimonials** — `src/components/sections/TestimonialsSection.tsx`: swap the placeholder cards for real client quotes + photos.
+- **Hero images** — Add a `public/images/` folder and update the Hero/About sections to use `next/image` with real photography.
+- **Pricing** — Adjust `TIERS` in `src/config/site.ts` once you finalize your fee structure.
+
+### 3. Wire the lead form to email / CRM
+
+The form POSTs to `/api/lead` (`src/app/api/lead/route.ts`). It currently logs to the console. To send real notifications:
+
+**Option A — Resend (email)**
+```bash
+npm install resend
+```
+```ts
+// in route.ts, after validation:
+import { Resend } from 'resend';
+const resend = new Resend(process.env.RESEND_API_KEY);
+await resend.emails.send({
+  from: 'leads@puente.health',
+  to: 'hello@puente.health',
+  subject: `New lead: ${body.name}`,
+  text: JSON.stringify(body, null, 2),
+});
+```
+
+**Option B — HubSpot CRM**
+```ts
+await fetch('https://api.hubapi.com/crm/v3/objects/contacts', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${process.env.HUBSPOT_API_KEY}`,
+  },
+  body: JSON.stringify({
+    properties: {
+      firstname: body.name,
+      email: body.email,
+      phone: body.phone,
+      hs_lead_status: 'NEW',
+    },
+  }),
+});
+```
+
+**Option C — Airtable**
+```ts
+await fetch(`https://api.airtable.com/v0/${process.env.AIRTABLE_BASE_ID}/Leads`, {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${process.env.AIRTABLE_API_KEY}`,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ fields: body }),
+});
+```
+
+Add secrets to `.env.local` (never commit this file):
+```
+RESEND_API_KEY=re_...
+HUBSPOT_API_KEY=pat-...
+AIRTABLE_API_KEY=pat...
+AIRTABLE_BASE_ID=app...
+```
+
+In Vercel, add the same keys under **Project → Settings → Environment Variables**.
+
+---
+
+## Site map
+
+| Route | File | Notes |
+|---|---|---|
+| `/` | `src/app/page.tsx` | Homepage — all conversion sections |
+| `/how-it-works` | `src/app/how-it-works/page.tsx` | Detailed 4-step walkthrough + fears addressed |
+| `/services` | `src/app/services/page.tsx` | Dental (live) + coming-soon categories |
+| `/pricing` | `src/app/pricing/page.tsx` | Savings example + tier cards + comparison table |
+| `/calculator` | `src/app/calculator/` | Interactive savings calculator (client component) |
+| `/about` | `src/app/about/page.tsx` | Mission, vetting standard, bilingual advantage |
+| `/contact` | `src/app/contact/` | Lead form → `/api/lead` |
+| `/api/lead` | `src/app/api/lead/route.ts` | Stub POST handler — wire to email/CRM here |
+| `/privacy` | `src/app/privacy/page.tsx` | Privacy policy placeholder |
+| `/terms` | `src/app/terms/page.tsx` | Terms of service placeholder |
+| `/sitemap.xml` | `src/app/sitemap.ts` | Auto-generated |
+| `/robots.txt` | `src/app/robots.ts` | Auto-generated |
+
+---
+
+## Project structure
+
+```
+src/
+  app/           # Next.js App Router pages + API routes
+  components/
+    layout/      # Header, Footer
+    sections/    # Homepage sections (Hero, Stats, Trust, etc.)
+    ui/          # Shared primitives (Button, Card, ConsultCTA, etc.)
+  config/
+    site.ts      # ← All brand content lives here
+```
+
+---
+
+## SEO
+
+- Per-page `<title>` / `<meta description>` via Next.js `metadata` exports
+- `Organization` JSON-LD schema on every page (via `src/components/JsonLd.tsx`)
+- `sitemap.xml` and `robots.txt` auto-generated
+- Update `metadataBase` in `src/app/layout.tsx` once you have a real domain
+
+---
+
+## Legal notes
+
+- The disclaimer in `DISCLAIMER` (`src/config/site.ts`) appears in the footer and on Services / Pricing pages.
+- Privacy Policy and Terms pages are placeholders — have a lawyer review before launch.
+- No language implies Puente employs clinicians or guarantees clinical results.
